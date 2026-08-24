@@ -336,17 +336,20 @@ def main(args):
         log_writer.set_step(data_iter_step)
 
     if args.evaluate:
-        eval_result = evaluate(data_loader_eval, model_without_ddp, args)
-        if log_writer is not None and eval_result is not None:
-            eval_result = {f"eval/{k}": v for k, v in eval_result.items()}
-            log_writer.update(eval_result)
-        if args.dataset == "waymo":
-            if args.decoder_type != "conv":
-                flow_eval_result = evaluate_flow(data_loader_eval_flow, model_without_ddp, args)
-                if log_writer is not None and flow_eval_result is not None:
-                    flow_eval_result = {f"eval/{k}": v for k, v in flow_eval_result.items()}
-                    log_writer.update(flow_eval_result)
-        logger.info("Evaluation done, exiting.")
+        if data_loader_eval is not None:
+            eval_result = evaluate(data_loader_eval, model_without_ddp, args)
+            if log_writer is not None and eval_result is not None:
+                eval_result = {f"eval/{k}": v for k, v in eval_result.items()}
+                log_writer.update(eval_result)
+            if args.dataset == "waymo":
+                if args.decoder_type != "conv":
+                    flow_eval_result = evaluate_flow(data_loader_eval_flow, model_without_ddp, args)
+                    if log_writer is not None and flow_eval_result is not None:
+                        flow_eval_result = {f"eval/{k}": v for k, v in flow_eval_result.items()}
+                        log_writer.update(flow_eval_result)
+            logger.info("Evaluation done, exiting.")
+        else:
+            logger.warning("No validation data available; skipping evaluation.")
         exit()
 
     valid_slice_id = copy.deepcopy(vis_slice_id)
@@ -403,7 +406,7 @@ def main(args):
 
         loss_value = sum(loss for k, loss in loss_dict.items() if "loss" in k)
 
-        if not math.isfinite(loss_value):
+        if not math.isfinite(loss_value.item()):
             logger.info("NaN detected")
             raise AssertionError
 
@@ -477,7 +480,7 @@ def main(args):
 
         if (data_iter_step + 1) % args.eval_every_n_iters == 0 and (
             data_iter_step + 1
-        ) != args.num_iterations:
+        ) != args.num_iterations and data_loader_eval is not None:
             eval_result = evaluate(data_loader_eval, model_without_ddp, args, f"{data_iter_step}")
             if log_writer is not None and eval_result is not None:
                 log_writer.update({f"eval/{k}": v for k, v in eval_result.items()})
